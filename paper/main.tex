@@ -1,0 +1,719 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage[hyphens]{url}
+
+\begin{document}
+
+\title{Inverse Thermal Design of an Actively Tempered Multizone Permanent Mold for Prescribed Microstructure Limits in A356 Castings\\[6pt]{\Large MECE 670 - Term Project}}
+
+\author{\IEEEauthorblockN{Yogesh Mata}
+\IEEEauthorblockA{Department of Mechanical Engineering\\
+Rochester Institute of Technology Dubai\\
+Dubai, UAE\\
+Email: ydm7743@g.rit.edu}}
+
+\maketitle
+
+
+\begin{abstract}
+The strength, ductility and fatigue life of cast A356 depend on its secondary dendrite arm spacing (SDAS) and on shrinkage porosity. In permanent molds, the coarsest structure often forms at fillets, which is also where stresses concentrate. Earlier studies either fix the cooling layout or prescribe how the freezing front should move. None of them computes the mold heating and cooling needed to meet a spatial microstructure requirement under a porosity limit, or what that costs in energy. This study deploys a verified enthalpy finite-volume solver and an inverse microstructure solver to compute time-scheduled heating and cooling for four zones of an H13 mold, starting before the pour. The schedules must meet SDAS limits taken from property requirements while keeping a regional Niyama porosity index within limits. Additionally, energy, cyclic operation, reachability, identifiability and uncertainty are analysed. Our results show that, because the mold steel delays heat flow, actuation started after pouring has only half the effect; thus, good schedules act before the metal arrives. The knee schedule removes 62\,\% of the SDAS-limit exceedance for 0.014\,kWh per casting. The four zones can change the overall solidification rate much more easily than the differences between regions, so selective targets are only partly reached, and a knuckle's property map cannot be met by actuation alone. When a die-coat map is added to control the order of solidification, every SDAS limit of the plate is met within the porosity limit. Regulating the die between shots stops the heat soak that would otherwise coarsen the fillet by 36\,\%, and it raises die output by 42\,\%. Arguably, this workflow makes location-specific microstructure something that can be computed during mold design itself.
+\end{abstract}
+
+\begin{IEEEkeywords}
+A356 aluminium alloy, dendrite arm spacing, inverse heat transfer, multiobjective optimization, Niyama criterion, permanent mold casting, sensitivity analysis
+\end{IEEEkeywords}
+
+\section{Introduction}
+A356 (Al--7Si--0.3Mg) castings carry safety-relevant loads in wheels, knuckles and suspension parts. Their tensile strength, ductility and fatigue life depend mostly on the secondary dendrite arm spacing (SDAS, $\lambda_2$) and on porosity \cite{santos2024,shabani2011}. Both are decided during solidification. SDAS grows with the local solidification time \cite{shabani2011}, and shrinkage porosity forms where feeding fails late in freezing, which the Niyama criterion can detect from the temperature field \cite{carlson2009}.
+
+The regions where properties matter most are often the ones that cool most slowly. A re-entrant fillet between a thick and a thin wall concentrates stress, and the mold steel behind it forms a convex protrusion that is heated from two sides. This steel cannot extract heat well, so a hot spot with coarse SDAS forms there \cite{campbell2015}. Further, castings are now often specified by zones of required properties \cite{bramann2025}, so it is natural to ask whether the mold can be heated and cooled locally so that each zone meets its own microstructure limit. Additionally, earlier work substantiates that local cooling works: chills switched on during casting \cite{mehr2017}, conformal cooling \cite{pieklo2022} and molds with graded cooling \cite{dohda2024} all change the local structure. Inverse methods have been used to compute the cooling for a prescribed freezing-front motion \cite{kang1995}, and segmented polymer molds are already run under predictive control \cite{hopmann2021}.
+
+The closest work optimizes \emph{when} the existing die channels run. Duan et al.\ tuned the cooling-channel timing of a low-pressure wheel die against a validated finite-element model and confirmed it in a plant trial \cite{duan2015}. He et al.\ optimized the pour temperature, mold temperature and holding parameters of a wheel for Niyama defects and SDAS, and measured a finer structure in a trial casting \cite{he2023}. Commercial software also runs virtual designs of experiments on the switch-on time and flow of die temperature-control circuits \cite{magma2021}. All of these optimize a process for a quality objective. A Google Scholar search (November 2026) did not find any study that works the other way around, computing the zone $\times$ time schedule that meets a prescribed spatial property map under a porosity limit, checking which maps the actuators can reach, and following the design through cyclic production and cost. Thermal lag makes this harder, since heat moved at a channel a few millimetres behind the cavity reaches the casting only after about $d^2/\alpha$, which can be too late for a fillet that freezes in a few tens of seconds.
+
+Thus, this study analyzes five research questions:
+\begin{itemize}
+\item \textbf{RQ1:} Can time-scheduled heating and cooling in several zones of a permanent mold bring the SDAS in a critical fillet below a set limit without creating Niyama-predicted porosity elsewhere in the casting?
+\item \textbf{RQ2:} Since the mold steel delays heat flow, how early must each zone act, and how far from the cavity can a channel be and still change the local microstructure?
+\item \textbf{RQ3:} How much actuation energy does it take to meet the microstructure limits, and how sensitive is the chosen schedule to uncertainty in the interface heat transfer and the alloy properties?
+\item \textbf{RQ4:} Can the heating and cooling schedule be computed directly from a prescribed SDAS map, and which target maps can the actuators physically reach?
+\item \textbf{RQ5:} Does a schedule designed for the first shot still work in cyclic production, and what does active tempering cost and return there?
+\end{itemize}
+
+The main outcomes of this study are:
+\begin{itemize}
+\item microstructure targeting written as a constrained multiobjective inverse thermal problem, with zone~$\times$~time actuation that includes a window before the pour, driven by a map of required properties;
+\item a map of how much each zone can change the fillet for a given standoff and start time, together with a reachability envelope and an identifiability analysis that show, before any optimization, which requirements the actuators can meet;
+\item Pareto fronts of compliance against energy for active designs and for hybrid designs (actuation plus die coat, copper insert and channel position), checked with Monte Carlo, Sobol and interface-coefficient studies;
+\item a production study covering heat soak, regulation between shots, a feeding-connectivity check, and the energy, CO$_2$, yield, throughput and cost per casting and per die-year, with a break-even analysis;
+\item a verified, compiled solver with a documented test chain, applied to a stepped plate and to a representative suspension-knuckle section.
+\end{itemize}
+
+Section~II reviews the pertinent literature, Section~III describes the model, its verification and the optimization methods, Section~IV presents and discusses the results, and Section~V gives the conclusions.
+
+\section{Literature Review}
+\subsection{Microstructure and Cooling in A356}
+SDAS coarsens roughly with the cube root of the local solidification time. For A356, Shabani and Mazahery fitted $\lambda_2=10.4\,t_f^{1/3}$ and related SDAS to the yield strength, tensile strength and elongation \cite{shabani2011}. \"Ust\"un and \c{C}ad{\i}rl{\i} collected the coefficients of many such fits \cite{ustun2022}. Santos et al.\ derived $\lambda_2$-$t_f$ and property-$\lambda_2$ relations from directional solidification and reproduced wheel strengths within about 6\,\% using commercial casting software \cite{santos2024}. From these studies, the local solidification time is the obvious design variable for SDAS, but porosity has to be controlled at the same time.
+
+\subsection{Thermal Management of Molds}
+In a permanent mold, heat extraction is limited by the casting-mold interface. Hamasaiid et al.\ showed that the coating controls the interfacial coefficient of Al-7Si-0.3Mg while the metal is liquid, and that its effect disappears once an air gap forms \cite{hamasaiid2007}. Fardi Ilkhchy et al.\ measured a peak of about 2.9\,kW\,m$^{-2}$K$^{-1}$ for A356 in a graphite-coated steel mold at 300\,$^\circ$C \cite{fardi2012}. To increase cooling locally, Farhang Mehr et al.\ used a water-cooled chill switched on during the cast \cite{mehr2017}, Piek{\l}o et al.\ reported an 11\,\% SDAS reduction and a 28\,\% higher failure load with conformal cores \cite{pieklo2022}, and Dohda et al.\ used molds with graded cooling \cite{dohda2024}. Su et al.\ found large spatial scatter in the tensile properties of thin-walled die castings \cite{su2025}. In all of these, the cooling layout is fixed or simply switched on and off, and none is designed against a microstructure map.
+
+\subsection{Inverse Design and Segmented Tempering}
+Inverse methods ask which boundary conditions will give a desired solidification history. Kang and Zabaras used the adjoint method to compute the boundary cooling for a prescribed freezing-front motion \cite{kang1995}, and Constales et al.\ derived optimal secondary cooling for continuous casting \cite{constales2002}. Their targets are front kinematics, without porosity or energy. In injection molding, Hopmann et al.\ run a highly segmented tempering system with model predictive control, which allows for the thermal lag of the mold \cite{hopmann2021}. Casting is harder because it adds phase change and interface resistance. For aluminium wheels, the nearest work to this paper is Duan et al.\ \cite{duan2015}, who optimized channel timing with directional-solidification constraints and a cooling-rate objective. Their objective, however, is a rate and not a spatial property map, and porosity, energy and cyclic drift are not part of it.
+
+\subsection{Defect Criteria and Optimization}
+Carlson and Beckermann turned the Niyama criterion into a dimensionless form that predicts the shrinkage pore volume fraction, and tabulated it for A356 \cite{carlson2009}. Faster cooling raises the cooling rate but can lower the gradient, so any refining schedule must be checked against it. Shahane et al.\ combined die-casting simulation, a neural-network surrogate and NSGA-II to choose fixed melt and wall temperatures \cite{shahane2020}, and He et al.\ used ProCAST, response surfaces and NSGA-II to reduce Niyama defects and spoke SDAS of a wheel \cite{he2023}. Further, Bramann et al.\ describe how castings are now specified by zones of required properties \cite{bramann2025}. No study was found that combines a spatial SDAS target, zone-by-time actuation starting before the pour, a porosity limit and an energy objective (Table~\ref{tab:gap}).
+
+\begin{table}[!t]
+\caption{Comparison of Prior Work and This Study}
+\label{tab:gap}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llcccccccc@{}}
+\toprule
+Work & Target & Actuation & Inv. & Sched. & Defect & Energy & Cyclic & UQ & Exp.\\
+\midrule
+\cite{kang1995} & front motion & boundary flux & \checkmark & \checkmark & -- & -- & -- & -- & --\\
+\cite{constales2002} & front/end point & spray zones & \checkmark & \checkmark & -- & -- & -- & -- & --\\
+\cite{duan2015} & cooling rate & channel timing & rate & \checkmark & dir.\ sol. & -- & -- & -- & \checkmark\\
+\cite{mehr2017} & SDAS & 1 chill & -- & on/off & -- & -- & -- & -- & \checkmark\\
+\cite{pieklo2022,dohda2024} & SDAS/strength & fixed layout & -- & -- & -- & -- & -- & -- & \checkmark\\
+\cite{hopmann2021} & polymer warpage & many zones & -- & MPC & n/a & -- & -- & -- & \checkmark\\
+\cite{shahane2020} & SDAS/strength & wall temps & -- & -- & -- & -- & -- & -- & --\\
+\cite{he2023} & SDAS, Niyama & mold temp. & -- & -- & \checkmark & -- & -- & -- & \checkmark\\
+\cite{bramann2025} & zone properties & n/a & -- & -- & \checkmark & -- & -- & -- & --\\
+This work & property map & 4 zones + coat & \checkmark & 5 windows & \checkmark & \checkmark & \checkmark & \checkmark & --\\
+\bottomrule
+\multicolumn{10}{l}{Inv.: target-driven inverse solution; Defect: porosity, hot tearing or feeding;}\\
+\multicolumn{10}{l}{Cyclic: multi-shot state; UQ: uncertainty quantification; Exp.: experimental validation.}\\
+\end{tabular}}
+\end{table}
+
+\section{Methodology}
+\begin{table}[!t]
+\caption{Nomenclature}
+\label{tab:nomen}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}ll|ll@{}}
+\toprule
+$\lambda_2$ & SDAS (\textmu m) & $Ny$, $Ny^*$ & Niyama, dimensionless Niyama\\
+$t_f$ & local solidification time (s) & $g_p$ & shrinkage pore fraction (\%)\\
+$K_2$ & SDAS coefficient & CSC & cracking susceptibility coeff.\\
+$E$ & volumetric enthalpy (J\,m$^{-3}$) & $J_1$ & SDAS-limit exceedance (\textmu m)\\
+$f_l$ & liquid fraction & $J_2$, $E_\mathrm{act}$ & actuation energy (kJ)\\
+$T_L$, $T_S$ & liquidus, solidus ($^\circ$C) & $\mathbf u$ & zone $\times$ window actuation\\
+$h_\mathrm{liq}$, $h_\mathrm{sol}$ & interface coefficients & $v$ & porosity-constraint violation\\
+$d$ & channel standoff (mm) & $c_r$ & die-coat factor of region $r$\\
+$\sigma_\mathrm{UTS}$, $e_f$ & tensile strength, elongation & $S_i$, $S_{Ti}$ & Sobol first/total indices\\
+Z1--Z5 & heating/cooling zones & W1--W5 & actuation windows\\
+\bottomrule
+\end{tabular}}
+\end{table}
+\subsection{Process, Geometry and Assumptions}
+The process studied is gravity permanent-mold casting of A356 (Al--7Si--0.3Mg) into an H13 tool-steel mold, modelled on a 2D plane section. The main casting is a stepped plate. It represents the general thick-thin junction found in A356 chassis parts, such as the spoke-rim joint of a wheel or the arm-boss joint of a steering knuckle, where a heavy section feeds a thin, fatigue-loaded section through a fillet. The thick section covers $x\in[0,60]$, $y\in[0,25]$\,mm and the thin section $x\in[60,120]$, $y\in[0,8]$\,mm, with an R5 fillet at the re-entrant corner $(60,8)$\,mm. A $30\times30$\,mm riser ($x\in[15,45]$, $y\in[25,55]$\,mm) with an insulating sleeve feeds the thick section. The H13 block covers $x\in[-20,140]$, $y\in[-20,45]$\,mm, and a plate depth of 150\,mm is used for energy scaling and the 3D check. Four $6\times6$\,mm channels act as heating and cooling zones: Z1 below the thick section, Z2 inside the convex mold protrusion behind the fillet on the $45^\circ$ bisector, Z3 below the thin section and Z4 above the tip of the thin section (Fig.~\ref{fig:geometry}). The nominal standoff is 10\,mm (10, 9, 10 and 10\,mm after rasterization).
+
+The model makes the following assumptions: (A1) the mold fills instantly at $T_\mathrm{pour}=700\,^\circ$C; (A2) heat moves only by conduction in the melt; (A3) the density is constant; (A4) the interfacial heat-transfer coefficient falls with the solid fraction at the surface, as a simple stand-in for air-gap formation \cite{ho1985,hamasaiid2007,fardi2012}; (A5) for the first shot the mold is uniformly preheated to 300\,$^\circ$C, and the optimization is based on this state, while cyclic operation is analysed separately for the chosen schedule; (A6) SDAS is found from an empirical correlation with solidification time; and (A7) the geometry is a 2D plane section.
+
+
+
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_geometry.pdf}
+\caption{Two-dimensional model: A356 stepped plate and riser (orange), H13 mold (grey), channels Z1--Z4 (blue), fillet region used in the objectives (red contour) and temperature probes (+).}
+\label{fig:geometry}
+\end{figure}
+\subsection{Governing Equations}
+Heat transfer in the casting and the mold is described by the enthalpy form of transient conduction \cite{voller1987,voller1991,dantzig2016}
+\begin{equation}
+\rho\frac{\partial H}{\partial t}=\nabla\cdot\left(k\nabla T\right)+S,
+\label{eq:energy}
+\end{equation}
+with specific enthalpy
+\begin{equation}
+H(T)=\int c_{p,\mathrm{mix}}\,dT+L f_l(T),\quad c_{p,\mathrm{mix}}=f_s c_{ps}+f_l c_{pl},
+\label{eq:enthalpy}
+\end{equation}
+and conductivity $k=k_s(1-f_l)+k_l f_l$. Above the Al-Si eutectic, the solid fraction follows the binary Scheil path
+\begin{equation}
+f_s=1-\left(\frac{T_f-T}{T_f-T_L}\right)^{1/(k_p-1)},\quad T_E<T\le T_L,
+\label{eq:scheil}
+\end{equation}
+with $T_f=660.5\,^\circ$C, $k_p=0.13$ and $T_L=614\,^\circ$C \cite{valencia2008}, which leaves $f_l=0.510$ at $T_E=577\,^\circ$C. Commercial A356 does not freeze this remaining liquid at one temperature. The eutectic keeps growing down to about 567\,$^\circ$C \cite{valencia2008}, and the last liquid freezes as Mg$_2$Si and $\pi$-Fe phases near 554\,$^\circ$C. The model therefore releases the eutectic liquid linearly from $f_l=0.510$ at 577\,$^\circ$C to 0.03 at 567\,$^\circ$C, and the rest linearly to $f_l=0$ at $T_S=555\,^\circ$C, giving a freezing range of $\Delta T_f=59$\,K (65\,K in \cite{carlson2009}). This finite end of freezing matters because the defect criteria are evaluated in the last few percent of liquid, and on a flat plateau they would measure the grid instead of the alloy. Properties are listed in Table~\ref{tab:props}.
+
+\begin{table}[!t]
+\caption{Thermophysical Properties Used in the Model}
+\label{tab:props}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Property & A356 solid & A356 liquid & H13\\
+\midrule
+$\rho$ (kg\,m$^{-3}$) & 2500$^a$ & 2500$^a$ & 7800$^b$\\
+$k$ (W\,m$^{-1}$K$^{-1}$) & 150 & 66 & 28.5\\
+$c_p$ (J\,kg$^{-1}$K$^{-1}$) & 960 & 1160 & 510\\
+$L$ (kJ\,kg$^{-1}$) & \multicolumn{2}{c}{425} & --\\
+Source & \multicolumn{2}{c}{\cite{valencia2008}} & \cite{arrizubieta2020}\\
+\bottomrule
+\multicolumn{4}{@{}l}{\scriptsize $^a$constant-density value between 2400 (liquid) and 2680 (solid, 25\,$^\circ$C) \cite{valencia2008}.}\\
+\multicolumn{4}{@{}l}{\scriptsize $^b$typical datasheet value. H13 $k$, $c_p$ are 300--500\,$^\circ$C values.}
+\end{tabular}
+\end{table}
+
+\subsection{Discretization}
+Equation~\eqref{eq:energy} is discretized with a cell-centred finite-volume method \cite{patankar1980} on a uniform 1\,mm Cartesian grid ($75\times160=12\,000$ cells, of which 2\,885 are alloy and 7\,671 are mold) with a staircase boundary. The volumetric enthalpy $E=\rho H$ is advanced explicitly,
+\begin{equation}
+E_i^{n+1}=E_i^n+\frac{\Delta t}{\Delta x^2}\sum_j Q_{ij},\quad Q_{ij}=G_{ij}\,(T_j-T_i),
+\label{eq:update}
+\end{equation}
+with face conductance
+\begin{equation}
+G_{ij}=\left(\frac{1}{2k_i}+\frac{1}{2k_j}+\frac{R_c}{\Delta x}\right)^{-1},
+\label{eq:cond}
+\end{equation}
+where $R_c=1/h_\mathrm{int}$ on alloy-mold faces and zero elsewhere, and
+\begin{equation}
+h_\mathrm{int}=h_\mathrm{liq}(1-f_s)+h_\mathrm{sol}f_s,
+\label{eq:hint}
+\end{equation}
+with $h_\mathrm{liq}=2500$ and $h_\mathrm{sol}=800$\,W\,m$^{-2}$K$^{-1}$. These match values measured for A356 in a graphite-coated steel mold at 300\,$^\circ$C \cite{fardi2012} and lie within the ranges reported for coated permanent molds \cite{vossel2022,hegde2006}. Here $f_s$ is the solid fraction of the alloy cell. External faces exchange heat as
+\begin{equation}
+Q=\Delta x\,\frac{T_\infty-T}{1/h+\Delta x/(2k)},
+\label{eq:conv}
+\end{equation}
+with $h=h_c+\varepsilon\sigma(T^2+T_\infty^2)(T+T_\infty)$ on mold faces (natural convection $h_c=15$\,W\,m$^{-2}$K$^{-1}$ plus radiation with $\varepsilon=0.8$), $h=5$\,W\,m$^{-2}$K$^{-1}$ on the riser and free alloy faces, and $T_\infty=25\,^\circ$C. Since the 2D section leaves out the two end faces of the $D=0.15$\,m deep block, each mold cell also loses $2\Delta x^2 h(T)(T_\infty-T)/D$ per unit depth, which is acceptable for a Biot number of about 0.1. Temperature, liquid fraction and conductivity are found from $E$ with a 20\,001-point lookup table, and the time step $\Delta t=0.9\,\Delta x^2/(4\alpha_\mathrm{max})=3.6$\,ms meets the explicit stability limit. During a pre-pour window from $-30$ to $0$\,s the cavity is empty and adiabatic, so the actuators can pre-condition the mold, and at $t=0$ the cavity is filled at $T_\mathrm{pour}$.
+
+\subsection{Actuator Model and Energy}
+Each zone and time window has a variable $u\in[-1,1]$. For $u>0$, a heater flux $u\,q_\mathrm{max}$ with $q_\mathrm{max}=300$\,kW\,m$^{-2}$ (30\,W\,cm$^{-2}$, within cartridge-heater ratings \cite{watlow}) is applied on the faces next to the channel. For $u<0$, coolant convection with $h=|u|\cdot5000$\,W\,m$^{-2}$K$^{-1}$ to $T_c=25\,^\circ$C is applied through \eqref{eq:conv}. A thermostat scales the heater flux by $\min\{1,\max[0,(T_{w,\max}-T)/5\,\mathrm{K}]\}$ so that the bore wall stays below $T_{w,\max}=550\,^\circ$C, under the tempering range of H13. In practice each zone would be a cartridge-heater bore and a coolant bore side by side, or one oil circuit. Subcooled boiling is ignored, so the cooling effect is if anything underestimated. The electrical energy per casting is
+\begin{equation}
+E_\mathrm{act}=\left(\frac{Q_\mathrm{heat}}{\eta_h}+\frac{Q_\mathrm{rem}}{\mathrm{COP}}\right)D,
+\label{eq:energyact}
+\end{equation}
+with $\eta_h=0.9$, $\mathrm{COP}=3$ and depth $D=0.15$\,m. Two levels of time resolution are used. Level~1 has two windows ($[-30,0]$ and $[0,t_\mathrm{end}]$\,s, 8 variables), and Level~2 has five windows ($[-30,0]$, $[0,15]$, $[15,40]$, $[40,80]$ and $[80,t_\mathrm{end}]$\,s, 20 variables).
+
+\subsection{Microstructure, Property and Defect Post-Processing}
+The local solidification time is $t_f=t_E-t_L$. Here $t_L$ is the time the cell crosses the liquidus (linearly interpolated within a step) and $t_E$ is the end of the step in which the cell reaches $T_S$ (error $\le\Delta t$). SDAS is then
+\begin{equation}
+\lambda_2=K_2\,t_f^{\,c},\quad K_2=10.4\ \text{\textmu m\,s}^{-1/3},\ c=1/3,
+\label{eq:sdas}
+\end{equation}
+for A356 \cite{shabani2011}, which agrees with other Al-7Si-Mg fits \cite{chen2014,ustun2022}. A permanent-die fit, $\lambda_2=10.314\,t_f^{0.326}$ \cite{santamaria2022}, differs from Eq.~\eqref{eq:sdas} by less than 4\,\% over the 18--84\,s range of this study, but the same authors' low-pressure fit is 25--33\,\% lower. The absolute SDAS level is therefore uncertain by up to about 30\,\%, so $K_2$ is treated as a sensitivity input (Section~\ref{sec:sobol}) and the inverse targets are written relative to the passive mold, where $K_2$ cancels. As-cast tensile properties are found from $\lambda_2$ (in \textmu m) with the A356 relations of \cite{shabani2011},
+\begin{equation}
+\begin{aligned}
+\sigma_\mathrm{UTS}&=293.5-36.0\ln\lambda_2,\quad \sigma_\mathrm{Y}=115.8-9.52\ln\lambda_2,\\
+e_f&=181.4\,\lambda_2^{-0.88},
+\end{aligned}
+\label{eq:props}
+\end{equation}
+in MPa, MPa and \%. The Niyama criterion \cite{niyama1982}
+\begin{equation}
+Ny=G/\sqrt{\dot T}
+\label{eq:niyama}
+\end{equation}
+is evaluated, following \cite{carlson2009}, at $T_\mathrm{cr}=T_S+0.1\Delta T_f=560.9\,^\circ$C, where $f_l\approx0.015$. The cooling rate $\dot T$ comes from the crossing times of $T_\mathrm{cr}\pm2$\,K, and $G$ from central differences over a fixed 2\,mm stencil so that it does not change with the grid. The dimensionless Niyama number of Carlson and Beckermann \cite{carlson2009},
+\begin{equation}
+Ny^*=G\,\lambda_2\sqrt{\frac{\Delta P_\mathrm{cr}}{\mu_l\,\beta\,\Delta T_f\,\dot T}},
+\label{eq:nystar}
+\end{equation}
+with the A356 values $\Delta P_\mathrm{cr}=1.01$\,bar, $\mu_l=1.58$\,mPa\,s and $\beta=5.89$\,\% \cite{carlson2009} and the model's own $\Delta T_f=59$\,K, is converted to a shrinkage pore volume fraction with their A356 fit
+\begin{equation}
+g_p=\min\{\beta',\phi(Ny^*)\},
+\end{equation}
+\begin{equation}
+\phi=\begin{cases}3.160-2.068\log_{10}Ny^*, & Ny^*\le1.43\\ 4.024\,(Ny^*)^{-0.9786}, & Ny^*\le18\\ 7.771\,(Ny^*)^{-1.206}, & Ny^*>18\end{cases}
+\label{eq:pore}
+\end{equation}
+in \%, with $\beta'=5.57$\,\%. Since the freezing path here differs from the one used to calibrate the fit, $g_p$ is used only as a relative index of porosity risk when comparing schedules. The raw Niyama threshold of 0.2--0.3 \cite{bhoraniya2022} is reported as a secondary check.
+
+Hot-tearing susceptibility is measured with the cracking susceptibility coefficient of Clyne and Davies \cite{clyne1981},
+\begin{equation}
+\mathrm{CSC}=\frac{t_V}{t_R}=\frac{t(f_l{=}0.01)-t(f_l{=}0.1)}{t(f_l{=}0.1)-t(f_l{=}0.6)},
+\label{eq:csc}
+\end{equation}
+which is the ratio of the time spent in the vulnerable stage of solidification to the time available for stress relaxation by feeding. Because freezing ends over a range, all three crossings ($f_l=0.6$, 0.1 and 0.01 at 580.4, 568.9 and 558.3\,$^\circ$C) fall on parts of the path with a non-zero slope, which lets CSC converge with the grid (Section~\ref{sec:verif}).
+
+\subsection{Energy, Emissions and Cycle Time}
+The energy of Eq.~\eqref{eq:energyact} is reported per casting in kWh and converted to emissions with the Dubai grid factor of 0.4041\,kg\,CO$_2$e\,kWh$^{-1}$ \cite{dewa2020}. The part mass without the riser is 0.744\,kg. The cycle time is $t_\mathrm{cyc}=t_\mathrm{dwell}+t_\mathrm{sol}+t_\mathrm{ej}$, with a 30\,s open-die dwell (the pre-pour window), the time $t_\mathrm{sol}$ at which the last cell is solid, and a 5\,s ejection hold.
+
+\subsection{Multiobjective Optimization}
+The design problem is written as
+\begin{equation}
+\min_{\mathbf u\in[-1,1]^{n}}\;\left[J_1,\,J_2\right]\ \text{s.t.}\ \bar g_{p,r}(\mathbf u)\le(1+\delta)\,\bar g_{p,r}^{\,0}\ \forall r,
+\label{eq:opt}
+\end{equation}
+\begin{equation}
+J_1=\left[\frac{\sum_{\mathbf x}w(\mathbf x)\,\delta(\mathbf x)^2}{\sum_{\mathbf x}w(\mathbf x)}\right]^{1/2},\quad J_2=E_\mathrm{act},
+\label{eq:J1}
+\end{equation}
+with $\delta(\mathbf x)=\max\!\left(0,\lambda_2(\mathbf x)-\lambda_{2,\max}(\mathbf x)\right)$. The SDAS limit is the passive SDAS times 0.90 in the fillet region (cells within 8\,mm of the corner, weight $w=3$) and times 1.00 elsewhere ($w=1$), so the target is a 10\,\% finer fillet with no coarsening anywhere else. The constraints keep the region-averaged pore fraction $\bar g_{p,r}$ of the part, fillet, thin and thick regions at most $\delta=10$\,\% above passive. Region averages are used because cell-wise extremes of $g_p$ do not converge with the grid (Section~\ref{sec:verif}). The total relative violation $v$, times $10^3$, is added to both objectives, so every infeasible schedule is dominated by the feasible passive one, and only feasible points of the final front are kept. The problem is solved with \texttt{gamultiobj}, a controlled-elitist NSGA-II \cite{deb2002,matlabgamultiobj}, seeded with the passive, all-cooling and Z2-cooling schedules and run in parallel on six workers. The knee point of the feasible front is chosen for detailed analysis.
+
+\subsection{Inverse Microstructure Solver}\label{sec:inverse}
+The optimization in Eq.~\eqref{eq:opt} tells us how much a limit map can be improved for a given amount of energy. The inverse solver answers the more direct design question: which schedule produces a prescribed SDAS map $\lambda_2^*(\mathbf x)$? It solves the bounded, regularized nonlinear least-squares problem
+\begin{equation}
+\begin{aligned}
+\min_{\mathbf u\in[-1,1]^n}\ &\sum_{\mathbf x\in\Omega_t} w(\mathbf x)\left[\frac{\lambda_2(\mathbf x;\mathbf u)-\lambda_2^*(\mathbf x)}{\lambda_2^*(\mathbf x)}\right]^2\\
+&+\gamma\|\mathbf u\|^2+\mu\,c_p(\mathbf u)^2,
+\end{aligned}
+\label{eq:inverse}
+\end{equation}
+where $\Omega_t$ is the set of cells with a target and $c_p=v(\mathbf u)$ is the porosity violation from the optimization, weighted by $\mu=10^3$ so that it is comparable to the misfit. The Tikhonov term \cite{tikhonov1977} with $\gamma=10^{-3}$ regularizes this ill-posed inverse heat-conduction problem \cite{beck1985}. Because the error is relative, the solution does not depend on $K_2$. The problem is solved with the trust-region-reflective algorithm \cite{coleman1996,matlablsqnonlin}, and the Jacobian is found by forward differences ($\Delta u=0.05$) with the $n+1$ solves shared over six workers. The solver returns the schedule, the achieved map and a reachability fraction, the share of target cells within $\pm2$\,\% of the target. Four targets relative to the passive field are studied: T1, a fillet 10\,\% finer with the rest unchanged; T2, the whole part 7\,\% finer; T3, a fillet 10\,\% finer, the thin section unchanged and the thick section 5\,\% coarser; and T4, one SDAS value over the whole part (homogeneous properties). Since strength always improves as SDAS falls, heating is never chosen just to strengthen a region. It is used where a target asks a region to freeze more slowly than passive (T3, and the thin section in T4), and it can also keep feed paths open.
+
+\emph{Interpretation of reachability.} The trust-region method is a local solver and the objective has kinks (the thermostat, the one-sided residual and the porosity penalty), so a reachability fraction is a lower bound, and a target is called ``not reached'' only when the identifiability analysis (Section~\ref{sec:ident}) also explains it. The solver is checked with a manufactured-target test, where it has to recover the SDAS map of a known schedule, and with multistarts (S10).
+
+\subsection{Property-Requirement Front-End}
+The parts of this section fit together into one design workflow. The property map is first converted into SDAS limits, and the reachability envelope and identifiability analysis show what the zones can change. The inverse solver then computes a schedule, and if the limits are not met, a hybrid search over die coat, insert and channel position follows. Further, each candidate is checked for porosity, feeding and hot tearing, tested for robustness, and finally assessed for cyclic production, energy and cost.
+A designer specifies minimum properties, not SDAS. Since Eq.~\eqref{eq:props} is monotonic in $\lambda_2$, a map of minimum tensile strength and elongation can be converted exactly into an upper SDAS limit for each region $r$:
+\begin{equation}
+\lambda_{2,r}^{\max}=\min\!\left\{e^{(a_U-\mathrm{UTS}_r^{\min})/b_U},\;\left(\frac{\mathrm{El}_r^{\min}}{a_E}\right)^{1/b_E}\right\},
+\label{eq:proplim}
+\end{equation}
+where $a_U=293.5$, $b_U=36$, $a_E=181.4$ and $b_E=-0.88$ \cite{shabani2011}. The limit map is given to the inverse solver in one-sided form, $r_i=\sqrt{w_i}\max\{0,(\lambda_{2,i}-\lambda^{\max}_{2,i})/\lambda^{\max}_{2,i}\}$, so only exceedance is penalized.
+
+\subsection{Representative Part}
+To test the method on a more realistic layout, a section of a steering-knuckle-type suspension casting was modelled (Fig.~\ref{fig:knuckle}). It has a 45\,$\times$\,40\,mm main boss fed by a 29\,mm riser, a 110\,mm arm tapering from 18 to 9\,mm, a 25\,$\times$\,26\,mm tip boss, an R8 root fillet and an R5 tip fillet, with four channels at standoffs of 8--10\,mm. The requirements are typical of a fatigue-critical suspension arm: $\mathrm{UTS}\geq168$\,MPa and $\mathrm{El}\geq8.5$\,\% in both fillets and the tip boss, $\mathrm{UTS}\geq171$\,MPa and $\mathrm{El}\geq9$\,\% in the arm, and $\mathrm{UTS}\geq158$\,MPa in the main boss.
+
+\subsection{Cyclic Operation}
+Production molds run in cycles. Each shot is simulated as the pour, solidification, ejection and a 30\,s open-die dwell, during which the cavity faces lose heat by convection ($h=10$\,W\,m$^{-2}$K$^{-1}$) and radiation ($\varepsilon=0.8$); die spray is not modelled. The mold field at ejection is carried to the next shot, and shots are repeated until the mean mold temperature at shot start changes by less than 1\,K.
+
+\emph{Inter-shot regulation.} An optional recovery phase between ejection and the next pre-pour window counters heat soak. Each zone runs a bang-bang controller on the mean temperature $T_z$ of the mold cells within 10\,mm of the cavity, updated every 2\,s: $u_z=-1$ if $T_z>T_\mathrm{set}+3$\,K, $u_z=+1$ if $T_z<T_\mathrm{set}-3$\,K and $u_z=0$ otherwise, for at most 120\,s. With $T_\mathrm{set}$ equal to the first-shot preheat, every shot starts close to its design state. The recovery time and energy are added to the shot.
+
+\emph{Cycle-aware design.} The alternative is to design the schedule for the periodic state itself, by applying the inverse solver from the periodic start state and repeating (three fixed-point iterations).
+
+\subsection{Passive Levers and Hybrid Design}\label{sec:hybmeth}
+Three passive levers can be optimized together with the actuation. (i) A die-coat map, where the interfacial coefficient of each region is multiplied by $c_r\in[0.3,2]$ ($c_r<1$ for a thicker insulating coat, $c_r>1$ for a thin conductive coat), since coat thickness is the main control of interfacial heat transfer \cite{hamasaiid2007}. (ii) A copper-alloy insert (AMPCOLOY~940 class, $k=208$\,W\,m$^{-1}$K$^{-1}$ \cite{ampco940}) within a radius $r_\mathrm{ins}\in[0,15]$\,mm of the fillet; the extended kernel reproduces the previous one bit for bit when the levers are off. (iii) The position of Z2, with standoff $d_2\in[4,14]$\,mm and angle $\theta_2\in[-30,30]^\circ$, rejecting bores that leave less than 3\,mm of steel. The hybrid optimization (S7b) uses the Level-1 actuation with these six variables and the references of the plain H13 mold. A factorial screening (S7a) of coat map, insert and a second riser comes first.
+
+\subsection{Feeding Check, Remelting Energy and Dimensional Indicators}\label{sec:rlmeth}
+Returns are charged with a remelting energy of 0.75\,kWh\,kg$^{-1}$ (580--900\,kWh\,t$^{-1}$ for shaft furnaces \cite{giesserei_shaft}; 412--969\,kWh\,t$^{-1}$ for electric and gas furnaces \cite{schifo2004}). Since Niyama does not track feeding paths, a connectivity check was added. A cell can only be fed while it solidifies if a path of cells that freeze no earlier than it links it to the feeder. With $b_i$ the largest minimum solidification time along any path from the feeder (a widest-path value found by iterative relaxation), a cell is unfed if $b_i<t_{E,i}$. As simple dimensional indicators, the temperature range of the casting at ejection ($\alpha_\mathrm{A356}=23.5\times10^{-6}$\,K$^{-1}$) and the shot-to-shot change in mold temperature are reported.
+
+\subsection{Reachability, Identifiability and Uncertainty Band}
+\emph{Requirement-feasibility envelope.} For each region, the finest and coarsest reachable mean SDAS were computed with the inverse solver at Level~1, with and without the porosity constraint, which tells a designer before any optimization which requirements the channels can meet. \emph{Identifiability.} The singular values of the Jacobian of the relative cell SDAS with respect to the 20 Level-2 variables at the knee give the number of independent SDAS patterns the actuators can impose (effective rank: values above $10^{-2}\sigma_1$). \emph{Interface band.} The passive, knee and T1 schedules were run again with $h_\mathrm{liq}$ and $h_\mathrm{sol}$ multiplied by 0.5 and by 2, because the interface coefficient is the least certain input. \emph{Feasibility probability.} The 128 Monte Carlo samples give the probability that the knee still meets the porosity constraints and the fillet limit.
+
+
+
+\subsection{Global Sensitivity Analysis}\label{sec:sobol}
+Model uncertainty is measured with variance-based Sobol indices \cite{sobol2001}. Nine inputs are sampled uniformly: $h_\mathrm{liq}$ and $h_\mathrm{sol}$ ($\pm30$\,\%), $k_s$, $k_l$ and $k_\mathrm{H13}$ ($\pm10$\,\%), $L$ (389--425\,kJ\,kg$^{-1}$ \cite{valencia2008}), $T_\mathrm{pour}$ (680--720\,$^\circ$C), $T_\mathrm{mold,0}$ (280--320\,$^\circ$C) and $K_2$ (9.3--13.3\,\textmu m\,s$^{-1/3}$ \cite{ustun2022,niklas2010}). Two $N\times9$ matrices $A$ and $B$ are drawn from a scrambled Sobol sequence, and $A_B^{(i)}$ is $A$ with column $i$ taken from $B$ \cite{saltelli2010}. The indices are
+\begin{equation}
+S_i=\frac{\overline{f(B)\,[f(A_B^{(i)})-f(A)]}}{V},\quad S_{Ti}=\frac{\overline{[f(A)-f(A_B^{(i)})]^2}}{2V},
+\label{eq:sobol}
+\end{equation}
+following \cite{saltelli2010,jansen1999}, with $V$ the pooled variance and 95\,\% intervals from 500 bootstrap resamples. Since $K_2$ enters only after the thermal solution, its runs reuse those of $A$. The same runs of $A$ and $B$ also give the Monte Carlo distribution of the chosen schedule.
+
+\subsection{Solver Implementation}
+The solver was written for this study in MATLAB R2026a, with the time loop compiled to C using MATLAB Coder. Each step selects the active window, adds the face, boundary and channel fluxes, updates $E$ with Eq.~\eqref{eq:update}, recovers $T$, $f_l$ and $k$, and records the crossing times needed for SDAS, Niyama and CSC by linear interpolation. The compiled kernel is checked through a chain of automated tests: the vectorized reference solver reproduces the exact solutions (V1, V1b), and each faster kernel reproduces the one before it to round-off ($\le10^{-13}$ relative) before it is used. A run of about 53\,000 steps takes about 15\,s on one core, compared with about 463\,s uncompiled, and studies run on four to six parallel workers on a six-core laptop. A 3D cross-check with ANSYS Fluent 2026~R1 \cite{fluenttheory} has been prepared but not yet run.
+
+\subsection{Numerical Verification}\label{sec:verif}
+\emph{Exact solutions (V1, V1b).} Two problems with known answers were solved on 2, 1 and 0.5\,mm grids (Fig.~\ref{fig:verification}, Table~\ref{tab:verif}): the two-phase Neumann problem for pure Al \cite{carslaw1959,alexiades1993} ($\lambda=0.54037$), and the three-region similarity solution for an alloy releasing latent heat linearly between 577 and 614\,$^\circ$C ($\lambda_S=0.41854$, $\lambda_L=0.52799$). At 1\,mm the V1 front error averages 0.46\,\% (maximum 0.86\,\%) over $t>5$\,s, temperature RMS errors are below 0.11\,K, and the energy balance closes to round-off.
+
+\begin{table}[!t]
+\caption{Verification Against Exact Solutions (Mean Front Error for $t>5$\,s, Temperature RMS Error)}
+\label{tab:verif}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & 2\,mm & 1\,mm & 0.5\,mm\\
+\midrule
+V1 front (\%) & 0.89 & 0.46 & 0.24\\
+V1 $T$ RMS (K) & 0.431 & 0.108 & 0.037\\
+V1b liquidus / solidus front (\%) & 0.87/1.17 & 0.30/0.38 & 0.11/0.13\\
+V1b $T$ RMS (K) & 0.048 & 0.015 & 0.011\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_verification.pdf}
+\caption{Verification against exact solutions at $t=60$\,s: (a) two-phase Neumann solution for pure Al; (b) three-region similarity solution with a mushy zone. Markers: finite-volume solution at $\Delta x=2$, 1 and 0.5\,mm.}
+\label{fig:verification}
+\end{figure}
+\emph{Grid convergence of the casting model (V3).} The passive and Z2-cooling cases were solved at 1, 0.5 and 0.25\,mm, grids that all resolve the same geometry (Table~\ref{tab:gci}). The grid convergence index \cite{roache1994,celik2008} for the 1\,mm grid uses $r=2$ and $F_s=1.25$ (or 3 where the order $p$ is outside 0.5--2). Solidification times converge at orders of 0.8--1.0 with GCI values of 0.2--2.3\,\%. Because freezing ends over a range, the fillet CSC changes by only 0.6\,\% from 1 to 0.25\,mm (GCI 5.0\,\%) and the part pore index by 1.3\,\% (GCI 2.0\,\%). The porosity increase caused by Z2 cooling has a GCI of 10.8\,\%, which is far below the 30--65\,\% increases that make the cooling baselines infeasible, but about the same size as the 10\,\% constraint tolerance. Energy closure is better than $10^{-12}$ in every run.
+
+\begin{table}[!t]
+\caption{Grid Convergence on the Production Grid (Passive; $\Delta$: Change Under Z2 Cooling)}
+\label{tab:gci}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Quantity & 1\,mm & 0.5\,mm & 0.25\,mm & $p$ & GCI$_{1}$ (\%)\\
+\midrule
+Fillet $\bar t_f$ (s) & 39.09 & 39.22 & 39.29 & 1.03 & 0.8\\
+Thick $\bar t_f$ (s) & 83.63 & 83.74 & 83.81 & 0.78 & 0.4\\
+Thin $\bar t_f$ (s) & 18.34 & 18.50 & 18.59 & 0.93 & 2.3\\
+Last cell solid (s) & 154.39 & 154.47 & 154.52 & 0.78 & 0.2\\
+Part $\bar g_p$ (\%) & 0.0157 & 0.0156 & 0.0155 & 1.42 & 2.0\\
+$\Delta\bar g_p$ Z2 cool (\%) & 0.0063 & 0.0067 & 0.0066 & osc. & 10.8\\
+Fillet CSC & 0.308 & 0.307 & 0.306 & 0.32 & 5.0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Benchmark against published data.} The passive SDAS of 27.3, 35.0 and 45.4\,\textmu m in the thin section, fillet and thick section is within the ranges measured for A356 in metallic molds: 22.9--42.6\,\textmu m in a die at 350\,$^\circ$C \cite{fernandezcalvo2018}, 31.5\,\textmu m in a steel mold at 200\,$^\circ$C \cite{colombo2017}, 32.9--34.5\,\textmu m in a gravity die at 250\,$^\circ$C \cite{vergnano2022}, and a finer 24.4\,\textmu m in an uncoated mold at 300\,$^\circ$C \cite{radkovsky2023}. The 57.5\,\textmu m predicted for the 400\,$^\circ$C mold is above all of these and is treated as an extrapolation.
+
+No open data set was found with the mold dimensions, thermocouple positions and interface coefficient needed for a quantitative validation; \cite{fardi2012} gives the mold only as an undimensioned drawing, and \cite{kweon2025} reports neither wall thickness nor heat transfer coefficient. The model is therefore verified against exact solutions, checked for discretization error and benchmarked against published SDAS. A 3D ANSYS Fluent cross-check was set up, however it was not run within the time frame of this project.
+
+\subsection{Simulation Procedure}
+The studies were run in this order: verification (V1, V1b, V3); baselines (S1); the thermal-lag map (S2: full cooling or heating of Z2 at standoffs of 6--30\,mm, starting from $-30$ to $+20$\,s); Pareto optimization at Level~1 (S3); the inverse solver (S3b); Sobol, Monte Carlo, interface band, identifiability and envelope (S4, S8); inverse-solver checks (S10); cyclic operation, regulation and cycle-aware design (S5, S9); passive levers and hybrid optimization (S7); and the riserless variant (S9).
+
+\section{Results and Discussion}
+\subsection{Baseline Thermal and Microstructure Fields}
+Table~\ref{tab:s1} lists the baseline results. With the passive mold at 300\,$^\circ$C, the last cell solidified 154.4\,s after pouring, and the mean solidification time was 39.1\,s in the fillet, 83.6\,s in the thick section and 18.3\,s in the thin section, giving SDAS values of 35.0, 45.4 and 27.3\,\textmu m and a fillet strength of 166\,MPa. Preheating to 400\,$^\circ$C more than doubled the fillet solidification time, coarsened it to 46.4\,\textmu m and raised its CSC from 0.31 to 0.55. Cooling all four zones from the pour refined the fillet to 30.7\,\textmu m (170\,MPa) for 0.083\,kWh per casting, and cooling only Z2 reached 31.9\,\textmu m for 0.030\,kWh. However, cooling raised the thin-section pore index by 30\,\% (all zones) and 65\,\% (Z2 only). Extracting heat at the fillet steepens the gradient there but lowers it along the thin-section centreline, which the fillet feeds. Both cooling baselines therefore break the 10\,\% limit. Fig.~\ref{fig:s1maps} shows that porosity collects along the thin-section centreline.
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_s1_maps.pdf}
+\caption{SDAS (a, b) and shrinkage-porosity index (c, d) for the passive mold and for cooling of Z2 from the pour (first shot). Cooling the fillet moves the last liquid of the thin section away from the feeder and concentrates porosity under the channel.}
+\label{fig:s1maps}
+\end{figure*}
+
+
+\begin{table*}[!t]
+\caption{Baseline Strategies (S1): Regional Means (First Shot)}
+\label{tab:s1}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & Passive & Hot mold & All cool & Z2 cool\\
+\midrule
+$t_\mathrm{sol}$ / $t_\mathrm{cyc}$ (s) & 154.4/189 & 242.7/278 & 107.4/142 & 126.4/161\\
+$\bar t_f$ fillet / thick / thin (s) & 39.1/83.6/18.3 & 91.9/169.2/31.7 & 26.0/51.4/15.8 & 29.2/66.0/17.5\\
+$\bar\lambda_2$ fillet / thick / thin (\textmu m) & 35.0/45.4/27.3 & 46.4/57.5/32.8 & 30.7/38.5/26.0 & 31.9/41.8/26.9\\
+$\bar\sigma_\mathrm{UTS}$ / $\bar e_f$ fillet (MPa, \%) & 165.6/8.0 & 155.5/6.3 & 170.2/8.9 & 168.9/8.6\\
+$\bar g_p$ part / thin ($10^{-2}$\,\%) & 1.57/3.98 & 1.38/2.68 & 1.86/5.17 & 2.20/6.56\\
+CSC fillet / thin ($-$) & 0.31/0.24 & 0.55/0.22 & 0.19/0.24 & 0.23/0.27\\
+$E_\mathrm{act}$ (kWh) / CO$_2$e (g) & 0/0 & 0/0 & 0.083/33.5 & 0.030/12.1\\
+\bottomrule
+\end{tabular}
+\end{table*}
+\subsection{Thermal-Lag Authority (RQ2)}
+Table~\ref{tab:s2} gives the change in fillet solidification time from full cooling or heating of Z2, compared with the passive mold at the same standoff. At 6\,mm, cooling started 30\,s before pouring shortened $\bar t_f$ by 35.8\,\% (SDAS $-13.4$\,\%), but cooling started 20\,s after pouring only reached $-19.8$\,\%. Heating lengthened it by up to 36.7\,\%. At the 10\,mm design standoff the values are $-31.2$\,\% and $+35.6$\,\% with the full pre-pour lead, but only $-14.8$\,\% and $+11.2$\,\% when starting 20\,s after pouring, and at 30\,mm cooling reaches at most $-14.4$\,\%. Moving the start from $-30$ to $+20$\,s loses 45--53\,\% of the cooling effect. For comparison, the diffusion time $d^2/\alpha_\mathrm{H13}$ is 5\,s at 6\,mm and 14\,s at 10\,mm, while the passive fillet takes 39\,s to solidify (Fig.~\ref{fig:s2}).
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_s2_authority.pdf}
+\caption{Thermal-lag authority map: change in the fillet mean local solidification time caused by full cooling (a) and full heating (b) of Z2, against channel standoff (nominal, with the rasterized value in parentheses) and actuation start time.}
+\label{fig:s2}
+\end{figure*}
+
+
+\begin{table}[!t]
+\caption{Thermal-Lag Authority (S2): Change of Fillet $\bar t_f$ (\%) vs Passive}
+\label{tab:s2}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+ & & \multicolumn{5}{c}{Onset relative to pouring (s)}\\
+\cmidrule(l){3-7}
+Mode & $d$ (mm) & $-30$ & $-15$ & 0 & $+10$ & $+20$\\
+\midrule
+Cooling & 6 & $-35.8$ & $-34.3$ & $-31.7$ & $-26.8$ & $-19.8$\\
+Cooling & 10 & $-31.2$ & $-28.9$ & $-25.3$ & $-20.7$ & $-14.8$\\
+Heating & 6 & $+36.7$ & $+31.8$ & $+26.1$ & $+21.1$ & $+15.6$\\
+Heating & 10 & $+35.6$ & $+29.4$ & $+22.2$ & $+16.6$ & $+11.2$\\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Pareto Fronts and Knee-Point Schedule (RQ1, RQ3)}
+The Level-1 search (60 individuals, 40 generations, 5.4\,h on four workers) returned 21 non-dominated schedules, all feasible (Fig.~\ref{fig:pareto}). The front runs from the passive mold ($J_1=1.61$\,\textmu m) to $J_1=0.29$\,\textmu m at 187\,kJ per casting, and it is steep at low energy: the first 50\,kJ remove 62\,\% of the exceedance and the next 137\,kJ only another 20\,\%. The knee point ($J_1=0.62$\,\textmu m, 49.5\,kJ, 0.014\,kWh, 5.5\,g\,CO$_2$e) refines the fillet from 35.0 to 32.9\,\textmu m (165.6$\to$167.9\,MPa, 8.0$\to$8.4\,\% elongation), the thick section to 43.5\,\textmu m and the thin section to 25.6\,\textmu m. It also lowers the fillet CSC from 0.31 to 0.28 and shortens the cycle from 189 to 177\,s, while the part and thin-section pore indices rise by 5 and 9\,\%, within the limit.
+
+The knee schedule is almost entirely a pre-pour action. Z4 and Z3 cool at 67 and 43\,\% during the 30\,s before pouring, Z1 at 13\,\%, and every zone is nearly idle afterwards. The fillet channel Z2 is not used at all. This follows from two earlier results. A channel acting after the pour has lost about half of its effect, so the cheapest way to change $t_f$ is to store a ``cold reserve'' in the steel before the metal arrives. Further, cooling Z2 cuts the feed path to the thin section, which the porosity constraint does not allow. Cooling the thin section instead makes solidification run from the thin end towards the fillet and riser, so the fillet is refined while directional solidification is kept.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_pareto.pdf}
+\caption{Level-1 Pareto front of SDAS-limit exceedance $J_1$ against actuation energy (all points feasible) with the knee point marked, and the knee-point schedule for each zone and window.}
+\label{fig:pareto}
+\end{figure}
+
+\subsection{Inverse Design and Reachability (RQ4)}
+Table~\ref{tab:inv} summarizes the Level-2 inverse solutions (20 variables, about 1\,h each). Global refinement (T2) is reached almost exactly, with 99.8\,\% of cells within $\pm2$\,\% of the target for 85\,kJ, using pre-pour cooling of Z4, Z3 and Z1. Selective targets are only about half reached. For T1 the fillet gets to 33.2\,\textmu m against 31.5\,\textmu m, about half the requested refinement, with 56\,\% of cells in band. T3 also reaches its coarser thick section by heating Z2, at 401\,kJ. The homogeneous target T4, which asks the thin section to coarsen by 33\,\% and the thick section to refine by 20\,\% at the same time, is not reached even with every zone at its bound. All solutions end on the porosity constraint. The manufactured-target test (S10) checks the solver itself: given the SDAS map of a random schedule $\mathbf u^*$, it recovers the map in every cell to within 2\,\% (RMS 0.03\,\%, maximum 0.13\,\%), even though the recovered schedule differs from $\mathbf u^*$ by 77\,\%. Different schedules give the same map, which is why the Tikhonov term is needed. So the partial reach of T1, T3 and T4 comes from the targets and the actuators, not the solver. Multistarts agree: T1 from a cooling start and a random start reaches 55.1 and 60.2\,\% in band, and the knuckle map from a cooling start returns to the same residual, energy and violation as from $u=0$.
+
+The reachability fractions separate what the actuators can change together (the overall solidification rate) from what they can change independently (the difference between neighbouring regions). The fillet, the thick section and the thin section share the steel around a 25\,mm junction, so a channel that cools one of them also cools its neighbours. The identifiability analysis below puts numbers on this.
+
+\begin{table}[!t]
+\caption{Inverse Solutions at Level 2 (Plate)}
+\label{tab:inv}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Target & In band (\%) & RMS err.\ (\%) & $\bar\lambda_2$ fil./thick/thin (\textmu m) & $E$ (kJ) & $v$\\
+\midrule
+T1 fillet & 56.2 & 2.7 & 33.2/45.0/26.4 & 133 & 0.004\\
+T2 uniform & 99.8 & 0.6 & 32.6/42.2/25.5 & 85 & 0.001\\
+T3 graded & 57.8 & 3.2 & 33.4/47.0/26.4 & 401 & 0.003\\
+T4 homog. & 3.3 & 13.7 & 35.5/40.6/29.5 & 442 & 0.014\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Hot Tearing, Properties and Sustainability}
+Across all first-shot schedules, the fillet CSC follows the fillet solidification time, falling from 0.31 (passive) to 0.28 (knee) and 0.19 (all cooling) and rising to 0.55 for the 400\,$^\circ$C mold, so refining the fillet also lowers its hot-tearing risk. The knee uses 0.014\,kWh per casting, which is small next to the 0.25\,kWh needed to remelt the riser returned with every casting. The cost of active tempering is therefore the mold hardware, not its energy.
+
+Converted to properties with Eq.~\eqref{eq:props} (Fig.~\ref{fig:props}), the fillet strength ranges from 147\,MPa for the heat-soaked passive mold to 169--170\,MPa for the regulated knee and hybrid designs, and the elongation from 5.0 to 8.6--8.8\,\%. The drift of an unregulated mold costs more strength ($-19$\,MPa) than any schedule gains on a fresh mold ($+2$ to $+4$\,MPa). The hybrid design that meets every limit raises the strength of the fillet, thick and thin sections by 4.4, 4.1 and 5.4\,MPa, without any change to alloy, melt treatment or heat treatment.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_props.pdf}
+\caption{Microstructure converted to as-cast properties: (a) tensile strength of the passive plate; change in (b) tensile strength and (c) elongation for the hybrid design that meets every SDAS limit; (d) fillet mean tensile strength (bars) and elongation (diamonds) for every strategy, first shot and cyclic, with the strength that corresponds to the fillet SDAS limit.}
+\label{fig:props}
+\end{figure*}
+
+Table~\ref{tab:econ} combines energy, emissions, throughput and electricity cost per casting at the Dubai tariff of about 0.445\,AED\,kWh$^{-1}$ \cite{dewa2011}. Two effects stand out. Remelting the returns (0.25\,kWh) uses more energy than any actuation, so yield is the main sustainability lever. Further, throughput depends on mold temperature: an unregulated passive mold drifts to a 380\,s cycle, while regulation and the actuated schedules keep it between 160 and 280\,s, giving 35--137\,\% more castings per hour from the same mold.
+
+\begin{table}[!t]
+\caption{Energy, Emissions, Throughput and Electricity Cost per Casting}
+\label{tab:econ}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Strategy & $\bar\lambda_2$ fil. & Act. & Remelt & CO$_2$e & $t_\mathrm{cyc}$ & Cast./h & Cost\\
+ & (\textmu m) & (kWh) & (kWh) & (g) & (s) & & (fils)\\
+\midrule
+Passive, first shot & 35.0 & 0 & 0.253 & 102 & 188 & 19.1 & 11.3\\
+Passive, periodic & 59.3 & 0 & 0.253 & 102 & 380 & 9.5 & 11.3\\
+Passive, regulated & 33.7 & 0.046 & 0.253 & 121 & 281 & 12.8 & 13.3\\
+Active knee, regulated & 31.9 & 0.053 & 0.253 & 124 & 268 & 13.4 & 13.6\\
+Hybrid knee$^{a}$ & 32.2 & 0.014 & 0.253 & 108 & 176 & 20.5 & 11.9\\
+Hybrid knee, regulated & 31.1 & 0.055 & 0.253 & 124 & 268 & 13.4 & 13.7\\
+Hybrid, $J_1=0$$^{a}$ & 31.0 & 0.045 & 0.253 & 120 & 160 & 22.5 & 13.3\\
+Riserless + gate heat$^{a,b}$ & 35.0 & 0.031 & 0.084 & 46 & 145 & 24.8 & 5.1\\
+\bottomrule
+\multicolumn{8}{l}{$^{a}$first shot; $^{b}$screened only; exceeds the porosity tolerance.}
+\end{tabular}}
+\end{table}
+
+
+Over a two-shift year (4800\,h) on one die, the regulated knee schedule makes 64.5 thousand castings against 45.5 thousand from the drifting passive mold ($+42$\,\%), for 3.4\,MWh of actuation and regulation (1.4\,t\,CO$_2$e, about 1.5\,kAED; Fig.~\ref{fig:annual}a). Since regulation trades electricity for cycle time, its economics reduce to the break-even die-hour cost above which the 112\,s saved per casting pays for the 0.053\,kWh spent. This is 0.76\,AED\,h$^{-1}$. Varying the tariff, regulation energy, cycle times and carbon price moves it between 0.38 and 1.15\,AED\,h$^{-1}$, and combining every unfavourable extreme gives 4.6\,AED\,h$^{-1}$ (Fig.~\ref{fig:annual}b). A real die-hour costs far more, so the case for regulation does not depend on these assumptions.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_annual.pdf}
+\caption{Value at production scale: (a) castings per die-year, with the annual actuation energy, emissions and fillet strength of each cyclic strategy (regulated strategies are periodic from the third shot); (b) sensitivity of the break-even die-hour cost of inter-shot regulation (knee schedule against the drifting passive mold) to the economic and model inputs (blue: low input value, red: high).}
+\label{fig:annual}
+\end{figure*}
+
+\subsection{Cyclic Steady State}
+Without active cooling the mold picks up heat from every shot (Table~\ref{tab:reg}, Fig.~\ref{fig:regulation}). The passive mold's start temperature rose from 300 to 475\,$^\circ$C and became periodic after six shots, which agrees with the roughly eight castings to equilibrium measured in an instrumented low-pressure mold \cite{chiesa2020}. The cycle doubled from 188 to 380\,s, the fillet SDAS grew from 34.8 to 59.3\,\textmu m, its strength fell from 166 to 147\,MPa and its CSC more than doubled. With all zones cooling, the mold settled at 226\,$^\circ$C instead, with a 143\,s cycle and a 27.8\,\textmu m fillet. A first-shot design is therefore not conservative, so cyclic results are reported alongside first-shot ones. These numbers include no die spray.
+
+Further, the knee schedule heat-soaks in the same way, settling at 449\,$^\circ$C with the fillet at 44.6\,\textmu m, worse than a fresh passive mold. Inter-shot regulation restores the design basis. With the zones cooling or heating during the open-die recovery until they return to 300\,$^\circ$C, every shot starts within 2\,K of the first shot, and the fillet stays at 31.9--32.0\,\textmu m (169\,MPa). Recovery takes 80--86\,s and 0.040\,kWh per shot, but the regulated cycle (262--268\,s) is still shorter than the unregulated one (301\,s) because the mold no longer drifts. For the passive mold, regulation cuts the cycle from 380 to about 280\,s and the fillet from 59.3 to 33.7\,\textmu m for 0.045\,kWh. The setpoint matters, since regulating the all-cooling schedule to 300\,$^\circ$C would mean reheating it for 112--120\,s.
+
+\emph{Cycle-aware design (S9).} Designing the schedule for the periodic state by fixed-point iteration does not converge, because each schedule changes the state it was designed for. Designed for the 475\,$^\circ$C passive state, the first iterate cools hard and overshoots to a 261\,$^\circ$C die with a 28.7\,\textmu m fillet and a 153\,s cycle, and the second iterate, designed for that cooler state, heats and drifts to 487\,$^\circ$C with a 59.4\,\textmu m fillet. The same target designed for the first shot holds 32.8--32.9\,\textmu m with regulation. Closed-loop regulation therefore reaches the target with the existing first-shot solver, whereas open-loop periodic design would need a damped formulation.
+
+\begin{table}[!t]
+\caption{Heat Soak and Inter-Shot Regulation (Unregulated: Periodic State; Regulated: Shot 3)}
+\label{tab:reg}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Passive} & \multicolumn{2}{c}{Active knee} & \multicolumn{2}{c}{Hybrid knee}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+ & Unreg. & Reg. & Unreg. & Reg. & Unreg. & Reg.\\
+\midrule
+$\bar T_\mathrm{mold}$ at shot start ($^\circ$C) & 475 & 302 & 449 & 302 & 441 & 302\\
+Recovery time (s) & -- & 88 & -- & 86 & -- & 88\\
+$t_\mathrm{cyc}$ (s) & 380 & 281 & 301 & 268 & 291 & 268\\
+$\bar\lambda_2$ fillet (\textmu m) & 59.3 & 33.7 & 44.6 & 31.9 & 44.0 & 31.1\\
+$\bar\sigma_\mathrm{UTS}$ fillet (MPa) & 147 & 167 & 157 & 169 & 157 & 170\\
+CSC fillet & 0.69 & 0.28 & -- & 0.26 & 0.59 & 0.28\\
+Energy (kWh/casting) & 0 & 0.046 & 0.022 & 0.053 & 0.025 & 0.055\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_regulation.pdf}
+\caption{Heat soak and how regulation prevents it over successive shots: (a) mean mold temperature at the start of each shot, (b) fillet mean SDAS and (c) cycle time, for the unregulated passive mold, active knee, hybrid knee and all-zone cooling, and for the passive, active-knee and hybrid-knee schedules with inter-shot regulation to 300\,$^\circ$C (periodic after the third shot, shown flat).}
+\label{fig:regulation}
+\end{figure*}
+
+
+\subsection{Representative Part: Meeting a Property Map}\label{sec:knuckleres}
+% KNUCKLE_RESULTS
+Through Eq.~\eqref{eq:proplim}, the knuckle requirements become SDAS ceilings of 32.4\,\textmu m in the root fillet, 31.8\,\textmu m in the tip fillet and tip boss, 30.1\,\textmu m in the arm and 43.1\,\textmu m in the main boss. The passive knuckle meets none of them, and its root fillet, fed from the 45\,mm boss, reaches 46.6\,\textmu m. Cooling all zones meets 28\,\% of the part for 0.109\,kWh. The inverse solution meets only 17\,\% (31\,\% within 2\,\%) at 0.139\,kWh, with most zones at their bounds and the root fillet still at 40.1\,\textmu m. The map asks for about 30\,\% less SDAS at the root fillet, while the plate study shows an authority of only 15--30\,\% at this standoff.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_knuckle.pdf}
+\caption{Knuckle section before and after: SDAS relative to the ceiling taken from the property requirements (red: requirement not met, blue: met) for (a) the passive mold, (b) all zones cooling, (c) the active inverse solution and (d) the hybrid inverse solution with the die-coat map of the plate hybrid knee (riser excluded).}
+\label{fig:knuckle}
+\end{figure}
+
+With the die-coat map of the plate hybrid knee, the same solver meets 42\,\% of the part and comes within 2\,\% in 58\,\% (Fig.~\ref{fig:knuckle}d), at slightly lower energy (0.131\,kWh) and a shorter cycle (165\,s). The arm reaches its ceiling and the tip fillet is 6\,\% below it, but the root fillet only improves to 38.0\,\textmu m, still 17\,\% above its ceiling. This requirement lies outside the envelope of Table~\ref{tab:env}, and meeting it needs a change in feeding geometry, such as a local chill or a redesigned fillet, or a relaxed requirement.
+
+\subsection{Global Sensitivity and Robustness (RQ3)}\label{sec:sobolres}
+Over the 128 Monte Carlo samples, the knee schedule gives a fillet SDAS of $35.4\pm3.9$\,\textmu m (5th--95th percentile 29.3--41.7), a solidification time of $138\pm10$\,s and a part pore index of $0.016\pm0.002$\,\%. The SDAS constant $K_2$, computed exactly over a 41-point grid, explains 89\,\% of the fillet-SDAS variance, but it affects all schedules alike and cancels in relative targets. Of the thermal variance (Fig.~\ref{fig:sobol}), the solid-stage interface coefficient dominates the fillet SDAS ($S_T=0.60$, 95\,\% interval 0.40--0.86), followed by the initial mold temperature (0.23) and the liquid-stage coefficient (0.13), while the H13 and liquid conductivities hardly matter ($S_T\le0.03$). Measuring the interface coefficient and controlling the preheat are therefore the most useful steps towards predictable results. The knee meets the porosity constraints in 59\,\% of samples but keeps the fillet below its 31.5\,\textmu m limit in only 16\,\%, since it sits at 32.9\,\textmu m nominally. A production schedule should therefore be chosen with some margin. Halving or doubling both interface coefficients shifts the absolute SDAS by about $+20$ and $-13$\,\%, but the knee still refines the fillet by 6.0--6.3\,\% relative to passive. Relative design decisions are therefore robust to the least certain input, while absolute predictions need a measured coefficient.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_sobol.pdf}
+\caption{Total-effect Sobol indices of the thermal inputs (share of the thermal variance, nominal $K_2$) with bootstrap 95\,\% intervals, for fillet SDAS, last-cell solidification time and part pore index.}
+\label{fig:sobol}
+\end{figure}
+
+\subsection{Reachability Envelope and Identifiability}\label{sec:ident}
+The Jacobian of the cell SDAS with respect to the 20 Level-2 variables has an effective rank of 10, with singular values falling below 5\,\% of the largest from the sixth onwards, so the four zones can impose only a handful of independent SDAS patterns. Windows after 80\,s have no effect, and the thin section responds only before about 18\,s because it is solid by then (Fig.~\ref{fig:ident}). The three singular values of the region Jacobian (0.121, 0.055 and 0.018) mean that a common change of all regions is about seven times easier than the weakest contrast between them. This is why T2 is reached, T1 and T3 only partly, and T4, which lies along the weakest direction, not at all.
+
+The leading patterns (Fig.~\ref{fig:modes}) are a common refinement driven by pre-pour Z1 (mode~1), a thick-thin contrast driven by pre-pour Z3 and Z4 against Z1 (mode~2, 37\,\%), and a pattern in the upper thick core driven by Z2 and Z3 between 15 and 40\,s (mode~3, 16\,\%). The fillet has no mode of its own and moves with the thin section, which is why fillet-only targets are only partly reached. These modes also suggest where to instrument a trial die: thermocouples at the Z1, Z3 and Z4 standoffs, and metallographic sections at the lobe extremes marked in Fig.~\ref{fig:modes}.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_modes.pdf}
+\caption{The three leading controllable SDAS patterns (left singular vectors of the cell-SDAS Jacobian at the knee point) and the actuation directions that produce them (zone Z, window W, + heating, $-$ cooling; red: coarser). Triangles mark the lobe extremes recommended for metallographic sections.}
+\label{fig:modes}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_ident.pdf}
+\caption{Identifiability of the inverse problem at the knee point: (a) normalized singular values of the cell-SDAS Jacobian (dashed line: $10^{-2}$ rank threshold); (b) sensitivity of the region-mean SDAS to each zone (Z1--Z4) and window (W1 pre-pour, W2 0--15\,s, W3 15--40\,s, W4 40--80\,s, W5 after 80\,s).}
+\label{fig:ident}
+\end{figure*} 
+
+The reachability envelope (Fig.~\ref{fig:envelope}, Table~\ref{tab:env}) turns these limits into numbers a designer can use before optimizing. Within the porosity constraint, active tempering can refine the fillet by about 7\,\%, the thick section by about 15\,\% and the thin section by 9\,\%. Without the constraint, the limits rise to 18, 18 and 12\,\%, so feeding uses up about two thirds of the possible fillet refinement. Coarsening is limited by the heater thermostat. Any requirement needing the fillet more than about 7\,\% finer, such as the knuckle map, needs a passive lever.
+
+\begin{table}[!t]
+\caption{Reachability Envelope: Change of Region-Mean SDAS Relative to Passive (Level 1)}
+\label{tab:env}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Finest (\%)} & \multicolumn{2}{c}{Coarsest (\%)}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Region & constrained & unconstr. & constrained & unconstr.\\
+\midrule
+Fillet & $-6.9^{a}$ & $-18.1$ & $+32.7$ & $+44.5$\\
+Thick & $-15.3^{a}$ & $-18.4$ & $+29.2^{a}$ & $+36.5$\\
+Thin & $-8.7$ & $-11.6$ & $+10.6$ & $+12.0$\\
+\bottomrule
+\multicolumn{5}{l}{$^{a}$ends 7--20\,\% beyond the porosity tolerance (boundary solution).}
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_envelope.pdf}
+\caption{Region-mean SDAS that active tempering can reach (Level 1), with (blue) and without (grey) the regional porosity constraint; circles show the passive mold.}
+\label{fig:envelope}
+\end{figure}
+
+\subsection{Hybrid Design with Passive Levers}\label{sec:hybrid}
+The factorial screening (48 runs, Table~\ref{tab:screen}) shows that no single passive lever removes the porosity penalty of fillet cooling. An insert combined with Z2 cooling gives the finest fillet of the study (29.3\,\textmu m) but doubles the part pore index. A second riser at the thin-section end restores feeding, but the best such design coarsens the thin section by 24\,\%, raises the fillet CSC from 0.31 to 0.50 and drops yield from 0.69 to 0.55, adding 0.21\,kWh of remelting per casting. Refining the fillet needs heat extracted there, while keeping the thin section fed needs it hot or fed separately.
+
+The hybrid search (S7b, 48 individuals, 25 generations) found a front that dominates the active-only front everywhere (Fig.~\ref{fig:pareto}). From 112\,kJ upwards it reaches $J_1\le0.006$\,\textmu m, meaning essentially every cell meets its limit, where the active search stopped at 0.29\,\textmu m. The optimizer did not pick the expected levers. It made the thin-section coat \emph{more} conductive ($c_\mathrm{thin}=1.3$--1.6) and the thick-section coat slightly more conductive (1.1), effectively dropped the insert, and left Z2 where it was. A conductive thin-section coat makes the thin end freeze first, which strengthens directional solidification towards the fillet and riser, and the fillet is then refined by pre-pour cooling of Z4 and Z1 while Z2 \emph{heats} slightly (13--15\,\%) to keep the feed path open. So the feeding constraint is met by putting solidification in the right order, and the cheapest way to set that order is the die coat. Since foundries normally insulate thin sections so they fill, a conductive coat must be checked for misruns with a filling simulation or trial before use.
+
+At the hybrid knee (0.014\,kWh) the fillet, thick and thin sections reach 32.2, 42.8 and 24.5\,\textmu m, with pore indices 4 and 9\,\% above passive. The fully compliant point ($J_1=0$, 0.045\,kWh) refines them by 11, 11 and 14\,\% (fillet 31.0\,\textmu m, 170\,MPa), keeps the pore indices 3 and 8\,\% above passive, and shortens the cycle from 189 to 160\,s. Both stay fully fed by the connectivity check (Fig.~\ref{fig:hybrid}). The cost is a larger temperature range at ejection (152 and 202\,K against 122\,K).
+
+\emph{Cyclic check (S7c).} The coat map does not prevent heat soak: unregulated, the hybrid knee settles at 441\,$^\circ$C and its fillet coarsens to 44.0\,\textmu m. With regulation, the fillet reaches 31.1--31.2\,\textmu m (170\,MPa), below its limit, at 0.055\,kWh per casting, and its pore indices are within $+1$ and $+3$\,\% of the regulated passive mold. With regulation, the hybrid knee is a design that can be used in production.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/fig_hybrid_maps.pdf}
+\caption{Before and after: (a) passive SDAS field of the plate; change in SDAS relative to passive for (b) the hybrid knee and (c) the hybrid design that meets every SDAS limit (die-coat map plus actuation; first shot).}
+\label{fig:hybrid}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Passive-Lever Screening (Selected Cases, First Shot; Pore Indices Relative to Passive)}
+\label{tab:screen}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Levers & Act. & $\bar\lambda_2$ fil. & $\bar\lambda_2$ thin & $g_p$ part & $g_p$ thin & CSC & Yield\\
+\midrule
+none & passive & 35.0 & 27.3 & 1.00 & 1.00 & 0.31 & 0.69\\
+none & Z2 cool & 31.9 & 26.9 & 1.40 & 1.65 & 0.23 & 0.69\\
+insert & Z2 cool & 30.9 & 26.8 & 2.27 & 3.22 & 0.25 & 0.69\\
+insert, $c_\mathrm{fil}=2$ & Z2 cool & 29.3 & 26.6 & 2.05 & 2.76 & 0.35 & 0.69\\
+riser 2 & Z2 cool & 33.6 & 30.6 & 1.15 & 1.20 & 0.32 & 0.55\\
+all four$^{a}$ & Z2 cool & 31.9 & 33.8 & 0.95 & 0.72 & 0.50 & 0.55\\
+all four$^{a}$ & all cool & 31.2 & 32.3 & 0.97 & 0.72 & 0.46 & 0.55\\
+\bottomrule
+\multicolumn{8}{l}{$^{a}$insert, $c_\mathrm{fil}=2$, $c_\mathrm{thin}=0.5$, second riser.}
+\end{tabular}}
+\end{table}
+
+\subsection{Dimensional Indicators (RQ5)}
+The passive casting has a 122\,K temperature range at ejection, a thermal strain of $2.9\times10^{-3}$. Regulation keeps the mold within about 2\,K of design instead of drifting by 150--175\,K, which would grow the H13 cavity by about 0.2\,\%. These are only indicators, since measured distortion has been reported to increase with more uniform conformal cooling \cite{wolff2021}. A riserless variant (heated 10\,mm gate, yield 0.87 instead of 0.69) was also screened, but it exceeded the porosity limits even after hybrid optimization, so the riser was kept.
+
+\subsection{Discussion}
+\emph{Mechanism.} Three physical facts control the results. (i) The H13 mold delays any action by 5--14\,s, against a 39\,s fillet solidification time, so the optimizer moves almost all actuation before the pour. (ii) The fillet feeds the thin section, so cooling the fillet directly is infeasible. (iii) The four zones share one block of steel, so they control the common solidification rate much better than contrasts between regions (rank 10 of 20). Thus, global refinement is easy and selective refinement only partial.
+
+\emph{What the levers buy.} The most effective lever is a better order of solidification, not more actuation. A conductive thin-section coat with pre-pour cooling meets every limit at the energy where actuation alone still leaves an exceedance. Conformal channels can raise local cooling about three times \cite{jarfors2021}, but without a separate feed path every extra watt removed at the fillet is paid for in thin-section porosity, and a second feeder costs yield and remelting energy. Arguably, casting yield and local microstructure pull in opposite directions, and the model facilitates putting a number on that exchange.
+
+\emph{Production and fatigue.} A first-shot schedule is not a production schedule, but regulation to the design temperature fixes this for about 0.04\,kWh and still shortens the cycle. For fatigue-loaded parts, porosity is as important as SDAS, because fatigue cracks in A356-T6 start at pores \cite{wang2001}, while SDAS controls ductility through the silicon particle size \cite{wang2003}. Thus, porosity is deployed as a hard constraint here and not as a weighted objective, since an optimizer allowed to trade it off would inadvertently buy a finer SDAS with pores.
+
+
+
+\emph{Computational cost.} A forward solve takes about 15\,s, ten times faster than the casting it simulates, an inverse solve about an hour, and the Pareto search 5.4\,h. Thus, inverse mold design is an overnight job on a student laptop.
+
+\emph{Threats to validity.} Table~\ref{tab:threats} lists each assumption with the check made and the uncertainty left. Relative design decisions hold up under every check, while absolute SDAS and property levels need a measured interface coefficient and a calibrated SDAS correlation, both of which are pertinent for further work and could come from one instrumented trial casting.
+
+\begin{table}[!t]
+\caption{Threats to Validity, Checks Made and Residual Uncertainty}
+\label{tab:threats}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}p{0.26\columnwidth}p{0.39\columnwidth}p{0.30\columnwidth}@{}}
+\toprule
+Assumption & Check in this study & Residual\\
+\midrule
+2D conduction-only section & end-face loss term; exact-solution tests; Fluent cross-check prepared & 3D heat loss, filling and feeding flow\\
+No filling model & -- & conductive thin-section coat may cause misruns; check by filling simulation\\
+No experiment & benchmark against published SDAS; measured $h$ bounds & quantitative validation on an instrumented die\\
+Constant two-stage interface coefficient & $h\times0.5$/$\times2$: knee benefit 6.0--6.3\,\%; Sobol $S_T=0.60$ & absolute SDAS $+20/-13$\,\%; coat and air gap\\
+SDAS correlation & $K_2$ exact in Sobol (89\,\% of variance); permanent-die fit within 4\,\%; literature benchmark & absolute level up to 30\,\%; relative targets unaffected\\
+Porosity model & relative index only; regional means grid-converged (GCI 2\,\%); feeding connectivity check & no gas porosity or pore sizes\\
+Discretization & GCI 0.2--2.3\,\% ($t_f$), 5\,\% (CSC), 10.8\,\% ($\Delta g_p$) & tolerance of order of $\Delta g_p$ uncertainty\\
+First-shot design basis & cyclic simulation to periodicity; regulation; cycle-aware design & no die spray\\
+Property relations & unmodified melt, as-cast relations \cite{shabani2011} & Sr modification \cite{wang2003} would relax limits\\
+Passive levers & optimized within bounds; insert and channel moves rejected & no experimental confirmation\\
+Local inverse solver, penalty constraint & manufactured-target test; multistarts; identifiability explains shortfalls & reachability is a lower bound; small constraint overshoot\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+This study combined a custom, verified enthalpy solver with optimization, inverse design and uncertainty analysis, so that the local microstructure of an A356 permanent-mold casting can be computed as part of mold design. Our results yielded the following findings:
+\begin{enumerate}
+\item \emph{Timing (RQ2).} The thermal lag of the mold halves the effect of actuation that starts after pouring. At a 10\,mm standoff, cooling started 30\,s before pouring shortens the fillet solidification time by 31\,\%, but cooling started 20\,s after pouring shortens it by only 15\,\%. Good schedules act before the pour.
+\item \emph{Optimal active control (RQ1, RQ3).} The knee schedule removes 62\,\% of the SDAS-limit exceedance for 0.014\,kWh (5.5\,g\,CO$_2$e) per casting without raising regional porosity by more than 10\,\%. It does this by cooling the thin-section zones before pouring, not the fillet zone.
+\item \emph{Inverse design (RQ4).} The inverse solver reaches global refinement almost exactly, but selective targets only partly, because the actuators span only about 10 independent SDAS patterns. Active tempering alone meets the property map of the representative knuckle in only 17\,\% of the part. Adding the die-coat map from the plate raises this to 42\,\% (58\,\% within 2\,\%) and meets the arm and tip-fillet requirements, but the root fillet is still 17\,\% too coarse and needs a change in the feeding geometry.
+\item \emph{Hybrid design.} Adding a die-coat map to the actuation meets every SDAS limit of the plate within the porosity constraint, and halves the exceedance at the knee energy. Instead of extracting more heat at the fillet, the optimizer orders the solidification with a conductive thin-section coat. With inter-shot regulation, the hybrid knee holds the fillet at 31.1\,\textmu m (170\,MPa) in cyclic production.
+\item \emph{Production (RQ5).} Inter-shot regulation keeps every shot at its first-shot microstructure design for about 0.04\,kWh, keeps the fillet at 169\,MPa instead of 147\,MPa and raises die output by 42\,\%. It pays for itself whenever a die-hour costs more than 0.76\,AED. Designing the schedule open-loop for the periodic state does not work, because it swings between an over-cooled (261\,$^\circ$C) and an over-heated (487\,$^\circ$C) die.
+\end{enumerate}
+With this workflow, a foundry engineer can check before building any hardware whether a property map is reachable, which schedule and levers reach it, and what they cost. Further work should add filling and feeding flow, air-gap mechanics, adjoint gradients, closed-loop control of the zones, and experimental validation on an instrumented die.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

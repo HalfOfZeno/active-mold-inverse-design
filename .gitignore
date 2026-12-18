@@ -1,0 +1,16 @@
+# MATLAB build products and caches
+*.mex*
+codegen/
+slprj/
+*.asv
+*.autosave
+kernel*_verified.txt
+# LaTeX intermediates
+paper/*.aux
+paper/*.log
+paper/*.bbl
+paper/*.blg
+paper/*.out
+# OS
+.DS_Store
+Thumbs.db

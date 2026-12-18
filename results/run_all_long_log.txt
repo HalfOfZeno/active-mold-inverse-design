@@ -1,0 +1,20 @@
+2026-11-19 12:26:12  pipeline start: L1,INV,MS,KNU,SOBOL,L2
+2026-11-19 12:26:12  L1 GA start
+2026-11-19 17:52:23  L1 GA done
+2026-11-19 17:52:43  inverse fillet L2 start
+2026-11-19 18:45:18  inverse fillet L2 done
+2026-11-19 18:45:18  inverse uniform L2 start
+2026-11-19 19:51:27  inverse uniform L2 done
+2026-11-19 19:51:27  inverse graded L2 start
+2026-11-19 21:11:31  inverse graded L2 done
+2026-11-19 21:11:31  inverse homogeneous L2 start
+2026-11-19 22:08:59  inverse homogeneous L2 done
+2026-11-19 22:08:59  multishot knee (L1-expanded) start
+2026-11-19 22:12:16  multishot knee done (7 shots)
+2026-11-19 22:12:16  knuckle case start
+2026-11-19 23:26:49  knuckle case done
+2026-11-19 23:26:50  sobol start (N = 64, knee from L1-expanded)
+2026-11-20 00:46:59  sobol done
+2026-11-20 00:46:59  L2 GA start (pop 60, gen 20)
+2026-11-20 01:07:59  pipeline start: L2
+2026-11-20 01:07:59  L2 GA start (pop 60, gen 20)

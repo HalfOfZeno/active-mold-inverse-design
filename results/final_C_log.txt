@@ -1,0 +1,179 @@
+Starting parallel pool (parpool) using the 'Processes' profile ...
+Connected to parallel pool with 5 workers.
+MT start
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           9.67624                             3.23
+     1          2           5.60587         1.20553             5.13      
+     2          3           0.17069        0.648422            0.611      
+     3          4           0.02468        0.208201             0.24      
+     4          5        0.00515629        0.315075           0.0743      
+     5          6        0.00298438        0.206358           0.0832      
+     6          7        0.00129687        0.193257            0.046      
+     7          8        0.00040758         0.11213          0.00326      
+     8          9        0.00040758        0.327661          0.00326      
+     9         10       0.000399154       0.0819153           0.0191      
+    10         11       0.000291766       0.0204788          0.00835      
+    11         12       0.000196176       0.0409576          0.00272      
+    12         13       0.000196176       0.0819153          0.00272      
+    13         14       0.000196176       0.0204788          0.00272      
+    14         15       0.000193249       0.0051197          0.00307      
+    15         16       0.000183534       0.0051197          0.00181      
+    16         17       0.000183534       0.0102394          0.00181      
+    17         18       0.000181978      0.00255985          0.00189      
+    18         19       0.000178084      0.00255985          0.00148      
+    19         20       0.000177154       0.0051197          0.00271      
+    20         21       0.000172686      0.00127993          0.00121      
+    21         22       0.000172183      0.00255985          0.00191      
+    22         23       0.000170203     0.000639963         0.000826      
+    23         24       0.000169637     0.000639963          0.00087      
+    24         25        0.00016834     0.000639963         0.000772      
+    25         26        0.00016834      0.00127993         0.000772      
+    26         27        0.00016834     0.000319982         0.000772      
+
+Solver stopped prematurely.
+
+lsqnonlin stopped because it exceeded the iteration limit,
+options.MaxIterations = 2.500000e+01.
+
+MT done: in band 1.000, rms 0.0003, max 0.0013, |du|/|u*| 0.77
+MS1 start
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           1301.74                         1.92e+03
+     1          2           49.2496         1.49087              210      
+     2          3           7.50909        0.747349             3.13      
+     3          4           7.50909         1.61572             3.13      
+     4          5           5.70618        0.403929             3.02      
+     5          6           5.70618        0.807858             3.02      
+     6          7           4.60571        0.201965             3.38      
+     7          8           2.78424        0.403929             5.01      
+     8          9           2.78424        0.705352             5.01      
+     9         10           2.53911        0.176338            0.799      
+    10         11           2.53911        0.352676            0.799      
+    11         12           2.53911        0.088169            0.799      
+    12         13           2.53911       0.0220423            0.799      
+    13         14           2.52343      0.00551056            0.731      
+    14         15           2.52343       0.0110211            0.731      
+    15         16           2.51959      0.00275528            0.621      
+    16         17           2.51959      0.00275528            0.621      
+    17         18           2.51936      0.00068882            0.609      
+    18         19            2.5193     0.000172205            0.607      
+    19         20           2.51926     4.30513e-05            0.606      
+
+Local minimum possible.
+lsqnonlin stopped because the size of the current step is less than
+the value of the step size tolerance.
+
+MS1 done: in band 0.551, rms 0.0279, fillet 33.25 um, E 169 kJ, viol 0.0024
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           910.292                              500
+     1          2            80.449         1.06827              506      
+     2          3           21.8773        0.543161             62.4      
+     3          4           13.6881        0.715366             13.5      
+     4          5           13.6881        0.634916             13.5      
+     5          6           13.6881        0.158729             13.5      
+     6          7            12.971       0.0396823             3.31      
+     7          8           12.1755       0.0793645             3.22      
+     8          9           12.1755        0.158729             3.22      
+     9         10           11.9188       0.0396823             2.66      
+
+Solver stopped prematurely.
+
+lsqnonlin stopped because it exceeded the iteration limit,
+options.MaxIterations = 8.000000e+00.
+
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           296.994                              420
+     1          2           58.8793        0.591941             54.3      
+     2          3           12.7786         1.16631             16.4      
+     3          4            8.5247         0.50038             3.19      
+     4          5            8.5247         0.94926             3.19      
+     5          6           8.41181        0.237315             5.09      
+     6          7           7.88451       0.0593287             1.68      
+     7          8           7.47775        0.118657            0.656      
+     8          9           6.91141        0.237315            0.384      
+     9         10           6.18517         0.47463            0.301      
+
+Solver stopped prematurely.
+
+lsqnonlin stopped because it exceeded the iteration limit,
+options.MaxIterations = 8.000000e+00.
+
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           5.96296                             2.81
+     1          2           5.96296        0.716787             2.81      
+     2          3           5.96296        0.179197             2.81      
+     3          4           4.64405       0.0447992              4.1      
+     4          5           4.64405       0.0895983              4.1      
+     5          6           4.29678       0.0223996             2.98      
+     6          7           4.09688       0.0447992             2.26      
+     7          8           4.09688       0.0895983             2.26      
+     8          9           3.98547       0.0223996             1.41      
+     9         10           3.98547       0.0447992             1.41      
+
+Solver stopped prematurely.
+
+lsqnonlin stopped because it exceeded the iteration limit,
+options.MaxIterations = 8.000000e+00.
+
+MS2 start
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           755.856                          2.4e+03
+     1          2              56.5        0.604547              401      
+     2          3           5.41472        0.692938             41.9      
+     3          4            2.5069          1.1963            0.403      
+     4          5            2.5069         1.41591            0.403      
+     5          6            2.5069        0.353976            0.403      
+     6          7            2.5069       0.0884941            0.403      
+     7          8            2.5069       0.0221235            0.403      
+     8          9            2.5069      0.00553088            0.403      
+     9         10            2.5069      0.00138272            0.403      
+    10         11            2.5069      0.00034568            0.403      
+    11         12            2.5069       8.642e-05            0.403      
+
+Local minimum possible.
+lsqnonlin stopped because the size of the current step is less than
+the value of the step size tolerance.
+
+MS2 done: in band 0.602, rms 0.0264, fillet 33.33 um, E 289 kJ, viol 0.0021
+KMS1 start
+
+                                            Norm of      First-order 
+ Iteration  Func-count      Resnorm            step       optimality
+     0          1           158.407                             26.8
+     1          2           104.282        0.951466             13.3      
+     2          3            84.287         1.78003             7.67      
+     3          4           80.3711        0.640972             1.37      
+     4          5           73.5249          2.1235           0.0716      
+     5          6           73.2441        0.498958           0.0238      
+     6          7            73.095        0.445699           0.0723      
+     7          8           73.0871       0.0738559           0.0119      
+     8          9           73.0828        0.112634            0.152      
+     9         10           73.0799       0.0281586           0.0539      
+    10         11           73.0799       0.0516791           0.0539      
+    11         12           73.0787       0.0129198           0.0121      
+    12         13           73.0787        0.025605           0.0121      
+    13         14           73.0787      0.00640126           0.0121      
+    14         15           73.0782      0.00160032          0.00779      
+    15         16           73.0782      0.00320063          0.00779      
+    16         17           73.0782     0.000800158          0.00779      
+    17         18           73.0782     0.000200039          0.00779      
+    18         19            73.078     5.00098e-05           0.0065      
+
+Local minimum possible.
+lsqnonlin stopped because the size of the current step is less than
+the value of the step size tolerance.
+
+KMS1 done: meets 0.307, E 496 kJ, viol 0.0748
+Parallel pool using the 'Processes' profile is shutting down.

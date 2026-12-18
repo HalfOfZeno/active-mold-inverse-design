@@ -1,0 +1,4 @@
+point 9: J1 0.338 E 50.7 kJ | levers [0.9546 1.4741 1.0942 0.0018 0.0101 -0.2056] | u [-0.25 0.15 0.04 -0.22 0 0.01 -0.06 -0.03]
+  tsol 140.6 tcyc 176 | sdas fil 32.21 thick 42.80 thin 24.49 | UTS fil 168.7 El 8.61 | pore part 0.0163 fil 0.0079 thin 0.0432 thick 0.0090 | CSC fil 0.308 thin 0.237 | kWh 0.0141 | Tej 152.4 | unfed 0.000 | ins 0 | yield 0.688
+point 15: J1 0.000 E 162.5 kJ | levers [0.8358 1.5922 1.1163 0.0028 0.0105 -2.647] | u [-0.13 0.13 0.1 -0.77 -0.24 0.05 -0.4 -0.12]
+  tsol 124.8 tcyc 160 | sdas fil 31.03 thick 40.58 thin 23.46 | UTS fil 170.0 El 8.89 | pore part 0.0161 fil 0.0081 thin 0.0428 thick 0.0089 | CSC fil 0.287 thin 0.232 | kWh 0.0451 | Tej 202.2 | unfed 0.000 | ins 1 | yield 0.688

@@ -1,0 +1,8 @@
+2026-11-22 18:53:47  MT start
+2026-11-22 19:53:57  MT done: in band 1.000, rms 0.0003, max 0.0013, |du|/|u*| 0.77
+2026-11-22 19:53:57  MS1 start
+2026-11-22 20:40:04  MS1 done: in band 0.551, rms 0.0279, fillet 33.25 um, E 169 kJ, viol 0.0024
+2026-11-22 21:23:30  MS2 start
+2026-11-22 21:51:00  MS2 done: in band 0.602, rms 0.0264, fillet 33.33 um, E 289 kJ, viol 0.0021
+2026-11-22 21:51:01  KMS1 start
+2026-11-22 22:50:34  KMS1 done: meets 0.307, E 496 kJ, viol 0.0748

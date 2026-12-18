@@ -1,0 +1,30 @@
+==== final_verify 09-Dec-2026 02:02:15 ====
+Neumann lambda = 0.54037, St = 0.817, X(60 s) = 80.87 mm
+dx=2.0 mm | front err mean 0.89% max 1.61% | T rms 0.431 K | energy closure 2.59e-16 | steps 6223 | 1.25 s
+dx=1.0 mm | front err mean 0.46% max 0.86% | T rms 0.108 K | energy closure -7.33e-15 | steps 24889 | 7.21 s
+dx=0.5 mm | front err mean 0.24% max 0.46% | T rms 0.037 K | energy closure -5.10e-14 | steps 99556 | 35.15 s
+Observed order (front): 0.95 (2->1 mm), 0.95 (1->0.5 mm)
+val_stefan OK
+Similarity solution: lamS = 0.418538, lamL = 0.527991, residual 2.1e-11
+dx=2.0 mm | liquidus-front err 0.873% | solidus-front err 1.170% | T rms 0.048 K | closure 1.6e-15
+dx=1.0 mm | liquidus-front err 0.302% | solidus-front err 0.382% | T rms 0.015 K | closure 2.2e-15
+dx=0.5 mm | liquidus-front err 0.107% | solidus-front err 0.132% | T rms 0.011 K | closure 1.2e-14
+Observed order (T rms): 1.72, 0.43
+val_mushy OK
+T1 case 1 (v5 vs v4, levers off): rel diffs T 0.0e+00 tf 0.0e+00 Ny 0.0e+00 E 0.0e+00
+T1 case 2 (v5 vs v4, levers off): rel diffs T 0.0e+00 tf 0.0e+00 Ny 0.0e+00 E 0.0e+00
+T1 open die: rel diff T 0.0e+00
+T2 case 1 (insert + coat + riser2): closure -4.7e-13 complete 1 tsol 189.7 fillet tf 64.2 yield 0.546
+T2 case 2 (insert + coat + riser2): closure -7.2e-13 complete 1 tsol 145.6 fillet tf 27.8 yield 0.546
+kernel5 VERIFIED -> enabled
+test_kernel5 OK
+{Error using load
+Unable to find file or directory "C:\Users\yoges\Documents\MECE670_ActiveMold\validation\results\S3_L1_result.mat".
+
+Error in final_verify (line 11)
+G = load(fullfile(here,'results','S3_L1_result.mat')); [~, xk] = pick_knee(G.x(G.feas,:), G.raw(G.feas,1:2));
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Error in run (line 100)
+evalin('caller', strcat(scriptStem, ';'));
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+} 
